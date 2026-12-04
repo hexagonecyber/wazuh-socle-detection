@@ -1,0 +1,208 @@
+<!--
+  Hexagone Cyber — Socle minimal de détection pour Wazuh 4.14 (jeu de règles d'origine, sans pack tiers).
+  https://github.com/hexagonecyber/wazuh-socle-detection — Licence : Detection Rule License (DRL) 1.1, attribution obligatoire.
+
+  Pourquoi : dans un SIEM Wazuh d'origine, plusieurs gestes d'attaque courants ARRIVENT mais restent sous le niveau 12,
+  seuil habituel de création de ticket. Ces règles les relèvent, chacune avec un motif étroit et un cas voisin
+  (bruit réel) prouvé au banc de test : aucune ne doit noyer le SOC.
+  Toutes sont accrochées à des règles d'origine de Wazuh ; aucune règle d'origine n'est modifiée.
+  Plage 200375-200393 (200390 non publiée : son rôle est couvert par la règle d'origine 92212).
+  Installation : copier dans /var/ossec/etc/rules/, `wazuh-analysisd -t`, redémarrer le manager.
+  Retour arrière : retirer le fichier, redémarrer.
+-->
+<group name="hc_socle,">
+
+  <!-- 1. Groupes sensibles autres qu'Admins du domaine / Administrateurs / Schéma / Entreprise (déjà au niveau 12) :
+       Opérateurs de compte, de serveur, d'impression, de sauvegarde, Propriétaires créateurs de stratégie de groupe.
+       Reconnus par SID : indépendant de la langue de l'annuaire. -->
+  <rule id="200375" level="12">
+    <if_group>win_group_changed</if_group>
+    <field name="win.system.eventID">^4728$|^4732$|^4756$</field>
+    <field name="win.eventdata.targetSid" type="pcre2">^S-1-5-32-5(48|49|50|51)$|^S-1-5-21-[\d-]+-520$</field>
+    <description>HC socle : membre ajouté au groupe sensible $(win.eventdata.targetUserName) ($(win.eventdata.memberName)) par $(win.eventdata.subjectUserName)</description>
+    <mitre><id>T1098</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,group_changed,</group>
+  </rule>
+
+  <!-- 2. Création de compte utilisateur (4720). La réactivation (4722) reste au niveau 8. -->
+  <rule id="200376" level="12">
+    <if_sid>60109</if_sid>
+    <field name="win.system.eventID">^4720$</field>
+    <description>HC socle : compte créé « $(win.eventdata.targetUserName) » par $(win.eventdata.subjectUserName)</description>
+    <mitre><id>T1136.002</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,adduser,</group>
+  </rule>
+
+  <!-- 3. Verrouillage d'un compte d'administration, de service ou du compte Invité (désactivé : essai = attaque).
+       Les verrouillages d'utilisateurs ordinaires restent au niveau 9 (60115). Littéraux, pas « Invit.e » (PCRE2 en octets). -->
+  <rule id="200377" level="12">
+    <if_sid>60115</if_sid>
+    <field name="win.eventdata.targetUserName" type="pcre2">(?i)^(Invité|Invite|Guest|Administrateur|Administrator|krbtgt)$|(^|[._-])(adm|admin|svc|srv|service)([._-]|\d|$)</field>
+    <description>HC socle : compte sensible verrouillé « $(win.eventdata.targetUserName) » (attaque par mots de passe probable)</description>
+    <mitre><id>T1110</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,authentication_failures,</group>
+  </rule>
+
+  <!-- 4. Nouveau service au chemin suspect (PsExec, cmd, PowerShell, dossiers temporaires ou utilisateur, partage admin).
+       Les services Defender (Definition Updates\…\.sys) et Google (Program Files) ne sont pas visés. -->
+  <rule id="200378" level="12">
+    <if_sid>61138</if_sid>
+    <field name="win.eventdata.imagePath" type="pcre2">(?i)(cmd(\.exe)?["\s]+/[ck]\b|powershell|pwsh|mshta|rundll32|regsvr32|wscript|cscript|psexesvc|%comspec%|\\temp\\|\\tmp\\|\\appdata\\|\\users\\public\\|\\programdata\\[^\\]+\.(exe|dll|bat|ps1)|\\\\[^\\]+\\(admin|c)\$\\)</field>
+    <description>HC socle : nouveau service suspect « $(win.eventdata.serviceName) » : $(win.eventdata.imagePath)</description>
+    <mitre><id>T1543.003</id><id>T1569.002</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <!-- 5. Protection en temps réel de Defender désactivée (5001) : geste classique avant un rançongiciel. -->
+  <rule id="200379" level="12">
+    <if_sid>62152</if_sid>
+    <description>HC socle : protection en temps réel de Defender DÉSACTIVÉE</description>
+    <mitre><id>T1562.001</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <!-- 6. Tâche planifiée créée par un compte de personne (pas un compte machine « … $ »), journal Sécurité 4698. -->
+  <rule id="200380" level="12">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.subjectUserName" type="pcre2" negate="yes">\$$</field>
+    <description>HC socle : tâche planifiée « $(win.eventdata.taskName) » créée par $(win.eventdata.subjectUserName)</description>
+    <mitre><id>T1053.005</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <!-- 7. schtasks /create (Sysmon 1) : le journal 4698 n'est pas audité partout ; le processus l'est. -->
+  <rule id="200381" level="12">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\schtasks\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\s/create\b</field>
+    <description>HC socle : création de tâche planifiée par $(win.eventdata.user) : $(win.eventdata.commandLine)</description>
+    <mitre><id>T1053.005</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <!-- 8. Envoi d'un fichier par HTTP (exfiltration) : Invoke-WebRequest/RestMethod -InFile ou POST,
+       curl -T, upload-file, -F, data-binary @, bitsadmin /upload. -->
+  <rule id="200382" level="12">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(invoke-webrequest|invoke-restmethod|\biwr\b|\birm\b)[^|;]*(-infile\b|-method\s+["']?post)|\bcurl(\.exe)?\b[^|;]*(\s-T\s|--upload-file|\s-F\s|--data-binary\s+@)|bitsadmin[^|;]*/upload</field>
+    <description>HC socle : envoi de fichier vers l'extérieur par HTTP (exfiltration possible) : $(win.eventdata.commandLine)</description>
+    <mitre><id>T1048</id><id>T1567</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <!-- 9. Même geste dans un script PowerShell (journal 4104). Rattachée au groupe « powershell » : elle s'évalue
+       après n'importe quelle règle PowerShell d'origine, aucune ne peut la masquer. -->
+  <rule id="200383" level="12">
+    <if_group>powershell</if_group>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?i)(invoke-webrequest|invoke-restmethod)[^|;]*-infile\b</field>
+    <description>HC socle : script PowerShell envoyant un fichier par HTTP (exfiltration possible)</description>
+    <mitre><id>T1048</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <!-- 10. Kerberoasting : un même compte demande des tickets de service chiffrés en RC4 (0x17) pour au moins 5 services
+       DIFFÉRENTS en 5 minutes. La demande isolée (applications anciennes en RC4) reste sous le seuil d'enregistrement. -->
+  <!-- Accrochée aussi à 92651 et ses sœurs : un 4769 qui porte une adresse IPv4 (« ::ffff:x.x.x.x », le cas courant)
+       finit sur 92651 (niveau 0) et ne passerait jamais par une règle accrochée à 60106 seule (vérifié au banc). -->
+  <rule id="200384" level="2">
+    <if_sid>60106,92651,92652,92653,92656,92657</if_sid>
+    <field name="win.system.eventID">^4769$</field>
+    <field name="win.eventdata.ticketEncryptionType">^0x17$</field>
+    <field name="win.eventdata.serviceName" type="pcre2" negate="yes">(?i)\$$|^krbtgt$</field>
+    <description>HC socle : ticket de service Kerberos RC4 demandé par $(win.eventdata.targetUserName) pour $(win.eventdata.serviceName)</description>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <rule id="200385" level="12" frequency="5" timeframe="300">
+    <if_matched_sid>200384</if_matched_sid>
+    <same_field>win.eventdata.targetUserName</same_field>
+    <different_field>win.eventdata.serviceName</different_field>
+    <description>HC socle : Kerberoasting probable — $(win.eventdata.targetUserName) demande des tickets RC4 pour plusieurs services</description>
+    <mitre><id>T1558.003</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+
+  <!-- Motifs PRÉCIS : les règles génériques « script PowerShell citant comsvcs / Defender » se déclenchent des centaines
+       de fois par mois sur le code interne du module PowerShell de Defender. Ces motifs ne visent que le geste réel. -->
+
+  <!-- G. Copie mémoire par comsvcs.dll MiniDump (technique classique de vol d'identifiants dans LSASS). -->
+  <rule id="200386" level="12">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)comsvcs(\.dll)?["'\s,]+#?(minidump|24)\b|minidump[^\n]{0,80}comsvcs</field>
+    <description>HC socle : copie de la mémoire d'un processus par comsvcs MiniDump (vol d'identifiants) : $(win.eventdata.commandLine)</description>
+    <mitre><id>T1003.001</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <rule id="200387" level="12">
+    <if_group>powershell</if_group>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?i)comsvcs(\.dll)?["'\s,]+#?(minidump|24)\b|minidump[^\n]{0,80}comsvcs</field>
+    <description>HC socle : script PowerShell copiant la mémoire d'un processus par comsvcs MiniDump (vol d'identifiants)</description>
+    <mitre><id>T1003.001</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <!-- H. Désactivation de Defender DEMANDÉE (même si la protection anti-modification la bloque, d'où l'absence de 5001). -->
+  <rule id="200388" level="12">
+    <if_group>powershell</if_group>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?i)set-mppreference[ \t]+[^\n;|{}]*-disable(realtimemonitoring|behaviormonitoring|ioavprotection|scriptscanning|intrusionpreventionsystem)[ \t:]+(\$true|1)\b</field>
+    <description>HC socle : tentative de désactivation de Defender par PowerShell (Set-MpPreference -Disable…)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <rule id="200389" level="12">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)set-mppreference[ \t]+[^\n;|{}]*-disable(realtimemonitoring|behaviormonitoring|ioavprotection|scriptscanning|intrusionpreventionsystem)[ \t:]+(\$true|1)\b</field>
+    <description>HC socle : tentative de désactivation de Defender : $(win.eventdata.commandLine)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <!-- S. Rançongiciel : note de rançon (noms usuels). Script PowerShell (4104), et création du fichier (Sysmon 11). -->
+  <rule id="200391" level="12">
+    <if_group>powershell</if_group>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?i)(how_to_decrypt|decrypt_files|restore_files|read_?me_to_decrypt|recover_files)[\w.-]*\.(txt|html?|hta)</field>
+    <description>HC socle : script PowerShell déposant une note de rançon (rançongiciel probable)</description>
+    <mitre><id>T1486</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+  <rule id="200392" level="12">
+    <if_group>sysmon_event_11</if_group>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)(how_to_decrypt|decrypt_files|restore_files|read_?me_to_decrypt|recover_files)[\w.-]*\.(txt|html?|hta)$</field>
+    <description>HC socle : note de rançon créée : $(win.eventdata.targetFilename) (rançongiciel probable)</description>
+    <mitre><id>T1486</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,</group>
+  </rule>
+
+
+  <!-- Defender : titre lisible. Certaines versions de Defender nomment leurs champs AVEC une espace (« threat Name »,
+       « severity Name »), alors que la règle d'origine 62123 attend « severityName » : le titre sortait vide. -->
+  <rule id="200393" level="12">
+    <if_sid>62123</if_sid>
+    <description>Windows Defender : menace « $(win.eventdata.threat Name) » ($(win.eventdata.severity Name)) détectée — $(win.eventdata.path) — action : $(win.eventdata.execution Name)</description>
+    <mitre><id>T1204</id></mitre>
+    <options>no_full_log</options>
+    <group>hc_socle,windows_defender,</group>
+  </rule>
+
+</group>
