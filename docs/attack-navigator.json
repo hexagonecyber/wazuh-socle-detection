@@ -1,0 +1,103 @@
+{
+ "name": "Socle de détection Wazuh",
+ "versions": {
+  "attack": "16",
+  "navigator": "5.1.0",
+  "layer": "4.5"
+ },
+ "domain": "enterprise-attack",
+ "description": "Techniques couvertes par les règles de ce dépôt (Hexagone Cyber). Score = nombre de règles.",
+ "gradient": {
+  "colors": [
+   "#F4A3A5",
+   "#BB181C"
+  ],
+  "minValue": 0,
+  "maxValue": 3
+ },
+ "techniques": [
+  {
+   "techniqueID": "T1003.001",
+   "score": 2,
+   "comment": "règles 200386, 200387",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1048",
+   "score": 2,
+   "comment": "règles 200382, 200383",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1053.005",
+   "score": 2,
+   "comment": "règles 200380, 200381",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1098",
+   "score": 1,
+   "comment": "règles 200375",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1110",
+   "score": 1,
+   "comment": "règles 200377",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1136.002",
+   "score": 1,
+   "comment": "règles 200376",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1204",
+   "score": 1,
+   "comment": "règles 200393",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1486",
+   "score": 2,
+   "comment": "règles 200391, 200392",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1543.003",
+   "score": 1,
+   "comment": "règles 200378",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1558.003",
+   "score": 1,
+   "comment": "règles 200385",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1562.001",
+   "score": 3,
+   "comment": "règles 200379, 200388, 200389",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1567",
+   "score": 1,
+   "comment": "règles 200382",
+   "enabled": true
+  },
+  {
+   "techniqueID": "T1569.002",
+   "score": 1,
+   "comment": "règles 200378",
+   "enabled": true
+  }
+ ],
+ "layout": {
+  "layout": "side",
+  "showName": true
+ },
+ "hideDisabled": false
+}

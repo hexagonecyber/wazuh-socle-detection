@@ -1,0 +1,22 @@
+name: Banc de test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"   # chaque lundi : la règle reste conforme à l'image Wazuh publiée
+
+permissions:
+  contents: read
+
+jobs:
+  banc:
+    name: Règles rejouées dans un Wazuh 4.14.4 d'origine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lancer le banc
+        run: bash tests/lancer-banc.sh
