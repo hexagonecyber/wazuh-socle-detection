@@ -64,17 +64,7 @@ retirer le fichier.
 
 ## 🔬 Méthode
 
-```mermaid
-flowchart LR
-    A["🎭 Chaîne d'attaque AD<br/>rejouée sur un parc supervisé"] --> B["🔎 Étapes arrivées<br/>SANS ticket"]
-    B --> C["📊 Bruit réel mesuré<br/>sur 30 jours de production"]
-    C --> D["✍️ Motif étroit, accroché<br/>à une règle d'origine"]
-    D --> E["🧪 Un cas qui DOIT déclencher<br/>+ un cas voisin réel qui ne doit PAS"]
-    E --> F["🐳 Banc : Wazuh 4.14.4<br/>d'origine, jetable"]
-    F --> G{"38 cas<br/>conformes ?"}
-    G -- non --> D
-    G -- oui --> H["✅ Production<br/>+ rejoué en CI chaque semaine"]
-```
+<p align="center"><img alt="Méthode : de l'attaque observée à la règle prouvée" src="docs/images/methode.png" width="100%"></p>
 
 Trois principes :
 - 🎯 **Pas de règle sans bruit mesuré** : chaque motif a été confronté à 30 jours d'événements de production avant
